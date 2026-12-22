@@ -1,26 +1,10 @@
 import Foundation
-import IOKit
-
-// How long since you last touched the keyboard or mouse, anywhere on the Mac.
-// (No keys are read; macOS reports only the time since the last event.)
-private func idleSeconds() -> Double? {
-    let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
-    guard service != 0 else { return nil }
-    defer { IOObjectRelease(service) }
-    guard let value = IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString, kCFAllocatorDefault, 0)?
-        .takeRetainedValue() as? NSNumber else { return nil }
-    return value.doubleValue / 1_000_000_000
-}
 
 // Keys and mouse clicks from the terminal. Clicks arrive as ESC [ < b ; x ; y M (SGR mouse reporting).
 private enum Input { case key(UInt8), click(Int, Int) }
 private func readInput() -> [Input] {
-    var item = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
-    guard poll(&item, 1, 0) > 0 else { return [] }
-    var bytes = [UInt8](repeating: 0, count: 256)
-    let n = read(STDIN_FILENO, &bytes, bytes.count)
-    guard n > 0 else { return [.key(113)] }
-    let chunk = Array(bytes.prefix(n))
+    guard let chunk = Console.readKeys(max: 256) else { return [.key(113)] }
+    guard !chunk.isEmpty else { return [] }
     if chunk == [27] { return [.key(113)] }
     var out: [Input] = [], i = 0
     while i < chunk.count {
@@ -71,6 +55,7 @@ private func frame(_ pond: Pond, w: Int, h: Int, now: Double, night: Bool, mood:
     """
 
     static func main() {
+        Console.setup()
         let args = Array(CommandLine.arguments.dropFirst())
         if args.contains("--help") || args.contains("-h") { print(usage); return }
         if args == ["--release"] {
@@ -85,9 +70,9 @@ private func frame(_ pond: Pond, w: Int, h: Int, now: Double, night: Bool, mood:
         let hour = Calendar.current.component(.hour, from: Date())
         let night = hour < 6 || hour >= 19
         let env = ProcessInfo.processInfo.environment
-        let tty = isatty(STDOUT_FILENO) == 1
+        let tty = Console.stdoutIsTTY
 
-        if args.contains("--once") || !tty || isatty(STDIN_FILENO) != 1 {
+        if args.contains("--once") || !tty || !Console.stdinIsTTY {
             var (w, h) = tty ? terminalSize() : (100, 30)
             if let c = env["COLUMNS"].flatMap(Int.init), let l = env["LINES"].flatMap(Int.init) { (w, h) = (c, l) }
             let pond = Pond(w: w, h: (h - 2) * 2, record: record)
@@ -99,16 +84,14 @@ private func frame(_ pond: Pond, w: Int, h: Int, now: Double, night: Bool, mood:
             return
         }
 
-        signal(SIGINT) { _ in quitFlag = 1 }
-        signal(SIGTERM) { _ in quitFlag = 1 }
-        signal(SIGHUP) { _ in quitFlag = 1 }
+        Console.onQuit { _ in quitFlag = 1 }
         let terminal = Terminal()
         terminal.open()
         write("\u{1b}[?1000h\u{1b}[?1006h") // report clicks
         defer { write("\u{1b}[?1000l\u{1b}[?1006l"); terminal.close() }
         var size = terminalSize()
         let pond = Pond(w: size.0, h: (size.1 - 1) * 2, record: record)
-        var last = Date().timeIntervalSince1970, lastIdle = idleSeconds() ?? 0, lastSave = last
+        var last = Date().timeIntervalSince1970, lastIdle = Console.idleSeconds() ?? 0, lastSave = last
         var activity: [Bool] = []           // was there input in each recent sample?
         var note: String? = hatched.map { "a new \($0.rawValue) has hatched" }, noteUntil = last + 6
         while quitFlag == 0 {
@@ -123,7 +106,7 @@ private func frame(_ pond: Pond, w: Int, h: Int, now: Double, night: Bool, mood:
                 }
             }
             // how busy are your hands? the share of recent samples with fresh input
-            if let idle = idleSeconds() {
+            if let idle = Console.idleSeconds() {
                 activity.append(idle < lastIdle || idle < 0.07)
                 lastIdle = idle
             }
@@ -138,7 +121,7 @@ private func frame(_ pond: Pond, w: Int, h: Int, now: Double, night: Bool, mood:
             if now - lastSave > 60 { pond.record.save(); lastSave = now }
             if let v = pond.record.hatchIfDue(now: now) { pond.add(pond.record.fish.last!); note = "a new \(v.rawValue) has hatched"; noteUntil = now + 6; hatched = v }
             write("\u{1b}[H" + frame(pond, w: s.0, h: s.1, now: now, night: night, mood: pond.startle, live: true, note: note))
-            usleep(60_000)
+            Console.sleep(60_000)
         }
         pond.record.save()
     }

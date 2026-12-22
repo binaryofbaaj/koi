@@ -10,7 +10,7 @@ PREFIX="${PREFIX:-$HOME/.local}"
 say() { printf '\033[38;5;218mkoi\033[0m %s\n' "$1"; }
 fail() { printf '\033[1;31mkoi\033[0m %s\n' "$1" >&2; exit 1; }
 
-[ "$(uname -s)" = "Darwin" ] || fail "koi is built for macOS."
+[ "$(uname -s)" = "Darwin" ] || fail "This installer is for macOS. On Windows, see install.ps1 in the README."
 major=$(sw_vers -productVersion | cut -d. -f1)
 [ "$major" -ge 13 ] || fail "koi needs macOS 13 Ventura or later (this Mac runs $(sw_vers -productVersion))."
 

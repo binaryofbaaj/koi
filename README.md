@@ -12,16 +12,22 @@ The pond lives on between visits. A new fry hatches every few days until there a
 
 ## Install
 
-**macOS 13 or later**, Apple Silicon or Intel:
+**macOS 13 or later**, Apple Silicon or Intel, in Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/binaryofbaaj/koi/main/install.sh | sh
 koi
 ```
 
-**From source:** `git clone https://github.com/binaryofbaaj/koi && cd koi && make install`
+**Windows 10 or 11**, in PowerShell or Windows Terminal:
 
-**Uninstall:** `rm ~/.local/bin/koi && rm -rf ~/.local/state/koi`
+```powershell
+irm https://raw.githubusercontent.com/binaryofbaaj/koi/main/install.ps1 | iex
+```
+
+**From source:** `git clone https://github.com/binaryofbaaj/koi && cd koi && make install` (on Windows, with [Swift](https://www.swift.org/install/windows/) installed: `.\build.ps1`)
+
+**Uninstall:** `rm ~/.local/bin/koi && rm -rf ~/.local/state/koi` (on Windows: `Remove-Item -Recurse $env:LOCALAPPDATA\Programs\koi`)
 
 ## Use
 
@@ -65,4 +71,5 @@ koi never reads your keys. macOS keeps a single number for the whole system, the
 make            # .build/koi
 make install    # ~/.local/bin/koi
 make dist       # universal release package: dist/koi-macos.tar.gz
+.\build.ps1 -Package   # Windows release package: dist\koi-windows-x64.zip
 ```
